@@ -15,6 +15,9 @@
 			this.c.width               = this.c.width;// inutile, mais dans la source originale ?
 			this.c.height              = this.c.height;// inutile, mais dans la source originale ?
 			this.ctx                   = this.c.getContext("2d");
+			this.speedFactor           = 1;
+			this.lastFrameTime         = 0;
+			this.updateSpeed();
 			this.color                 = "hsl(245,90%,10%)"; // la couleur du fond
 			this.bullets               = []; // les tirs du player
 			this.enemyBullets          = []; // tirs ennemis
@@ -38,6 +41,7 @@
 			this.shooting              = true; // tir automatique - defaut false
 			this.oneShot               = false;
 			this.isGameOver            = false;
+			this.pauseButton.textContent = "Pause";
 			this.requestAnimationFrame = window.requestAnimationFrame || window.webkitRequestAnimationFrame || window.mozRequestAnimationFrame;
 
 			for(var i = 0; i<this.maxEnemies; i++){
@@ -51,10 +55,44 @@
 		// pour lier les touches au jeu "c"
 		// window renvoie à la fenetre du navidateur, 1er element du DOM
 		binding: function(){
+			if(this.bound){
+				return;
+			}
+			this.bound = true;
 			window.addEventListener("keydown", this.buttonDown); // lorsqu'on enfonce une touche
 			window.addEventListener("keyup", this.buttonUp); // lorsqu'on relache une touche - pas vu de différence si mute
 			window.addEventListener("keypress", this.keyPressed); // lorsqu'on laisse apuyer sur une touche
+			window.addEventListener("resize", this.updateSpeed);
 			this.c.addEventListener("click", this.clicked); // pour la sourie
+			this.pauseButton = document.getElementById("pause-game");
+			this.pauseButton.addEventListener("click", this.clicked);
+			this.bindMovementControl(document.getElementById("move-left"), "movingLeft");
+			this.bindMovementControl(document.getElementById("move-right"), "movingRight");
+		},
+
+		updateSpeed: function(){
+			var canvasWidth = Game.c.getBoundingClientRect().width;
+			var widthRatio = Math.min(1, canvasWidth / Game.c.width);
+			Game.speedFactor = 0.75 + (0.25 * widthRatio);
+		},
+
+		frameInterval: function(interval){
+			return Math.floor((this.currentFrame + this.frameDelta) / interval) >
+				Math.floor(this.currentFrame / interval);
+		},
+
+		bindMovementControl: function(button, direction){
+			button.addEventListener("pointerdown", function(e){
+				e.preventDefault();
+				Game.player[direction] = true;
+				button.setPointerCapture(e.pointerId);
+			});
+			var stopMoving = function(){
+				Game.player[direction] = false;
+			};
+			button.addEventListener("pointerup", stopMoving);
+			button.addEventListener("pointercancel", stopMoving);
+			button.addEventListener("lostpointercapture", stopMoving);
 		},
 
 		// this.clicked = pause
@@ -94,6 +132,9 @@
 		},
 
 		buttonDown: function(e){
+			if(e.keyCode === 37 || e.keyCode === 38 || e.keyCode === 39 || e.keyCode === 40){
+				e.preventDefault();
+			}
 			if(e.keyCode === 37 || e.keyCode === 65){
 				Game.player.movingLeft = true;
 			}
@@ -124,7 +165,7 @@
 			this.player.invincible = true;
 			setTimeout(function(){
 				Game.player.invincible = false;
-			}, s);
+			}, s / this.speedFactor);
 		},
 
 		//gestion des collisions avec x et y
@@ -144,10 +185,14 @@
 
 		pause: function(){
 			this.paused = true;
+			this.lastFrameTime = 0;
+			this.pauseButton.textContent = "Resume";
 		},
 
 		unPause: function(){
 			this.paused = false;
+			this.lastFrameTime = 0;
+			this.pauseButton.textContent = "Pause";
 		},
 
 		gameOver: function(){
@@ -155,8 +200,9 @@
 			this.clear();
 			var message = "GAME OVER";
 			var message2 = "Your score: " + Game.score;
-			var message3 = "Press Up or Down arrow key to Play Again";
+			var message3 = "Press Pause or an arrow key to play again";
 			this.pause();
+			this.pauseButton.textContent = "Play again";
 			this.ctx.fillStyle = "hsl(120,80%,50%)";
 			this.ctx.font      = "bold 36px Arial Black, sans-serif";
 			this.ctx.fillText(message, this.c.width/2 - this.ctx.measureText(message).width/2, this.c.height/2 - 50);
@@ -175,14 +221,22 @@
 		  },
 
 		// fonction importante
-		loop: function(){
+		loop: function(timestamp){
+			if(Game.paused){
+				return;
+			}
+			var now = typeof timestamp === "number" ? timestamp : window.performance.now();
+			var elapsedFrames = Game.lastFrameTime ?
+				(now - Game.lastFrameTime) / (1000 / 60) : 1;
+			Game.frameDelta = Math.min(elapsedFrames, 2) * Game.speedFactor;
+			Game.lastFrameTime = now;
 			if(!Game.paused){
 				Game.clear();
 				for(var i in Game.enemies){
 					var currentEnemy = Game.enemies[i];
 					currentEnemy.draw();
 					currentEnemy.update();
-					if(Game.currentFrame % currentEnemy.shootingSpeed === 0){
+					if(Game.frameInterval(currentEnemy.shootingSpeed)){
 						currentEnemy.shoot();
 					}
 				}
@@ -195,7 +249,7 @@
 					Game.bullets[z].update();
 				}
 				if(Game.player.invincible){
-					if(Game.currentFrame % 20 === 0){
+					if(Game.frameInterval(20)){
 						Game.player.draw();
 					}
 				} else {
@@ -208,7 +262,8 @@
 
 				Game.player.update();
 				Game.updateScore();
-				Game.currentFrame = Game.requestAnimationFrame.call(window, Game.loop);
+				Game.currentFrame += Game.frameDelta;
+				Game.requestAnimationFrame.call(window, Game.loop);
 			}
 		}
 
@@ -246,13 +301,13 @@
 
 	Player.prototype.update = function(){
 		if(this.movingLeft && this.x > 0){
-			this.x -= this.speed;
+			this.x -= this.speed * Game.frameDelta;
 		}
 		if(this.movingRight && this.x + this.width < Game.c.width){
-			this.x += this.speed;
+			this.x += this.speed * Game.frameDelta;
 		}
 		// frequence de tir du joueur
-		if(Game.shooting && Game.currentFrame % 15 === 0){
+		if(Game.shooting && (Game.currentFrame === 0 || Game.frameInterval(15))){
 			this.shoot();
 		}
 		for(var i in Game.enemyBullets){
@@ -287,7 +342,7 @@
 	};
 
 	Bullet.prototype.update = function(){
-		this.y -= this.vy;
+		this.y -= this.vy * Game.frameDelta;
 		if(this.y < 0){
 			delete Game.bullets[this.index];
 		}
@@ -316,15 +371,15 @@
 	Enemy.prototype.update = function(){
 		if(this.movingLeft){
 			if(this.x > 0){
-				this.x -= this.speed;
-				this.y += this.vy;
+				this.x -= this.speed * Game.frameDelta;
+				this.y += this.vy * Game.frameDelta;
 			} else {
 				this.movingLeft = false;
 			}
 		} else {
 			if(this.x + this.width < Game.c.width){
-				this.x += this.speed;
-				this.y += this.vy;
+				this.x += this.speed * Game.frameDelta;
+				this.y += this.vy * Game.frameDelta;
 			} else {
 				this.movingLeft = true;
 			}
@@ -348,7 +403,7 @@
 		Game.enemiesAlive++;
 		setTimeout(function(){
 			new Enemy();
-		}, 2000);
+		}, 2000 / Game.speedFactor);
 		}
 	};
 
@@ -380,7 +435,7 @@
 	};
 
 	EnemyBullet.prototype.update = function(){
-		this.y += this.vy;
+		this.y += this.vy * Game.frameDelta;
 		if(this.y > Game.c.height){
 			delete Game.enemyBullets[this.index];
 		}
@@ -404,13 +459,13 @@
 	  };
 
 	  Particle.prototype.draw = function(){
-		this.x    += this.vx;
-		this.y    += this.vy;
-		this.vy   += this.gravity;
-		this.size *= .89;
+		this.x    += this.vx * Game.frameDelta;
+		this.y    += this.vy * Game.frameDelta;
+		this.vy   += this.gravity * Game.frameDelta;
+		this.size *= Math.pow(.89, Game.frameDelta);
 		Game.ctx.fillStyle = this.color;
 		Game.ctx.fillRect(this.x, this.y, this.size, this.size);
-		this.life++;
+		this.life += Game.frameDelta;
 		if(this.life >= this.maxlife){
 		  delete Game.particles[this.id];
 		}
