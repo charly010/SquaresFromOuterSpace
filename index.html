@@ -14,9 +14,14 @@
 	<div class="container">
 		<div class="game-wrap">
 			<h1 class="title">Squares<span class="green"> From Outer Space</span></h1>
-			<canvas width="800px" height="500px" id="game">your browser does not support this awsome game bro, switch for firefox</canvas>
-			<p class="commands">Move with the <span class="green">left</span> and <span class="green">right</span> arrow keys</p>
-			<p class="commands">To pause the game use the <span class="green">up</span> or <span class="green">down</span> arrow keys</p>
+			<canvas width="960" height="550" id="game">your browser does not support this awsome game bro, switch for firefox</canvas>
+			<div class="touch-controls" aria-label="Game controls">
+				<button type="button" class="control-button" id="move-left" aria-label="Move left">Left</button>
+				<button type="button" class="control-button pause-button" id="pause-game">Pause</button>
+				<button type="button" class="control-button" id="move-right" aria-label="Move right">Right</button>
+			</div>
+			<p class="commands">Move with the <span class="green">left</span> and <span class="green">right</span> arrow keys or the on-screen buttons</p>
+			<p class="commands">Pause with the <span class="green">up</span> or <span class="green">down</span> arrow keys, the pause button, or by clicking the game</p>
 		</div>
 	</div>
 	<script src="game.js"></script>
